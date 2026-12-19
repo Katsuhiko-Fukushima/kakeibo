@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="家計簿">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1240e0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>家計簿</title>
+<meta name="claude:search" content="スマホ向けの家計簿アプリ。カード明細のスクリーンショットを端末内の文字認識で読み取り、日付・店名・金額を取り込んでカテゴリ別に集計する。私用の支出を除外して生活費と娯楽費の割合を月ごとに確認できる。青い見出し帯と棒グラフの集計画面、明細一覧、読み取り画面、設定画面がある。">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#111318,#eef0f6);--mute:light-dark(#5b6170,#9aa1b4);--line:light-dark(#dfe3ee,#232a40);--zone:light-dark(#eef2ff,#141a30);--blue:#1240e0;--blue2:light-dark(#1240e0,#6f8cff);--pri:light-dark(#c2410c,#fb923c);--ok:light-dark(#0f7a43,#4ade80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+.num{font-family:"Space Grotesk","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+h2{font-size:20px;margin:24px 0 10px;line-height:1.2}
+.small{font-size:13px;color:var(--mute)}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:500}
+.btn.main{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.warn{color:var(--pri);border-color:var(--pri)}
+input[type=text],input[type=number],input[type=date],input[type=search],select,textarea{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:6px 10px;width:100%}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--blue);color:#fff;padding-top:env(safe-area-inset-top)}
+header .wrap{display:flex;align-items:center;gap:8px;min-height:64px}
+header h1{font:700 22px/1.05 "Noto Sans JP",sans-serif;margin:0;flex:1}
+.mon{display:flex;align-items:center;gap:2px}
+.mon button{width:44px;height:44px;border:0;background:transparent;color:#fff;font-size:22px;border-radius:10px}
+.mon span{font:600 18px "Space Grotesk",sans-serif;min-width:6.5em;text-align:center}
+.banner{background:var(--zone);border-bottom:1px solid var(--line)}
+.banner .wrap{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-block:8px;font-size:14px}
+.banner .btn{min-height:36px;font-size:14px}
+</style>
+<header><div class="wrap">
+  <h1>家計簿</h1>
+  <div class="mon"><button id="prevM" aria-label="前の月">‹</button><span id="monLbl" class="num"></span><button id="nextM" aria-label="次の月">›</button></div>
+</div></header>
+<div class="banner hidden" id="sampleBar"><div class="wrap"><span>いま表示しているのはサンプルデータです。</span><button class="btn" id="clearSample">サンプルを消す</button></div></div>
+
+<style>
+.hero{padding:20px 0 8px}
+.hero .lbl{font-size:14px;color:var(--mute)}
+.hero .big{font:700 44px/1.05 "Space Grotesk",sans-serif;margin:4px 0}
+.hero .diff{font-size:14px}
+.split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:14px 0}
+.split div{background:var(--zone);padding:12px}
+.split b{display:block;font:700 22px/1.2 "Space Grotesk",sans-serif}
+.split span{font-size:13px;color:var(--mute)}
+.split .p b{color:var(--pri)}
+.gbar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--zone);margin:6px 0 4px}
+.gbar i{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.rows{display:grid;gap:12px;margin-top:8px}
+.row .top{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.row .top b{font-family:"Space Grotesk",sans-serif}
+.row .bar{height:10px;background:var(--zone);border-radius:5px;overflow:hidden;margin-top:4px}
+.row .bar i{display:block;height:100%;border-radius:5px}
+.empty{padding:28px 0;color:var(--mute);text-align:center}
+</style>
+<main class="wrap">
+<section id="v-sum">
+  <div class="hero">
+    <div class="lbl">家族の支出（私用を除く）</div>
+    <div class="big num" id="sTotal">¥0</div>
+    <div class="diff small" id="sDiff"></div>
+  </div>
+  <div class="split">
+    <div><span>生活費</span><b class="num" id="sLife">¥0</b></div>
+    <div><span>娯楽費</span><b class="num" id="sFun">¥0</b></div>
+    <div class="p"><span>私用（除外）</span><b class="num" id="sPriv">¥0</b></div>
+  </div>
+  <div class="gbar" id="gBar"></div>
+  <div class="legend" id="gLeg"></div>
+  <h2>カテゴリ別</h2>
+  <div class="rows" id="catRows"></div>
+</section>
+
+<style>
+.tools{display:flex;gap:8px;margin:16px 0 4px;flex-wrap:wrap}
+.tools input{flex:1 1 180px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{min-height:44px;padding:0 12px;border:0;background:var(--bg)}
+.seg button[aria-pressed=true]{background:var(--blue);color:#fff}
+.day{font-size:13px;color:var(--mute);margin:16px 0 4px;font-weight:500}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line);width:100%;text-align:start;background:none;border-inline:0;border-top:0}
+.it .nm{font-weight:500;overflow-wrap:anywhere}
+.it .am{font:600 17px "Space Grotesk",sans-serif;text-align:end}
+.it .mt{font-size:13px;color:var(--mute)}
+.it.priv .nm,.it.priv .am{color:var(--mute);text-decoration:line-through}
+.tag{display:inline-block;font-size:12px;padding:0 6px;border-radius:5px;background:var(--zone);margin-right:4px}
+.tag.p{background:var(--pri);color:#fff}
+</style>
+<section id="v-list" class="hidden">
+  <div class="tools">
+    <input type="search" id="q" placeholder="店名やメモで検索" aria-label="検索">
+    <div class="seg" role="group" aria-label="表示">
+      <button data-f="all" aria-pressed="true">すべて</button><button data-f="fam" aria-pressed="false">家族</button><button data-f="priv" aria-pressed="false">私用</button>
+    </div>
+  </div>
+  <div class="tools"><button class="btn" id="addManual">＋ 手入力で追加</button></div>
+  <div id="listBody"></div>
+</section>
+
+<style>
+.paste ol{padding-inline-start:1.3em;margin:6px 0 10px}.paste textarea{min-height:110px;font-size:16px}
+.drop{display:block;border:2px dashed var(--line);border-radius:14px;padding:26px 16px;text-align:center;background:var(--zone);margin-top:16px;cursor:pointer}
+.drop b{display:block;font-size:18px;margin-bottom:4px}
+.prog{margin:14px 0;font-size:14px}
+.prog .bar{height:8px;background:var(--zone);border-radius:4px;overflow:hidden;margin-top:6px}
+.prog .bar i{display:block;height:100%;background:var(--blue);width:0;transition:width .2s}
+.rv{border:1px solid var(--line);border-radius:12px;padding:10px;margin:10px 0;display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px}
+.rv.off{opacity:.5}
+.rv .ck{width:28px;height:28px;margin:8px}
+.rv .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.rv .g .w{grid-column:1/-1}
+.rv .dup{grid-column:1/-1;font-size:13px;color:var(--pri)}
+.pv{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 6px;border:1px solid var(--line);border-radius:10px}
+.pv input{width:22px;height:22px}
+.stick{position:sticky;bottom:calc(72px + env(safe-area-inset-bottom));background:var(--bg);padding:10px 0;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.stick .btn.main{flex:1}
+details{margin:10px 0}
+details pre{white-space:pre-wrap;font-size:13px;background:var(--zone);padding:10px;border-radius:10px;max-height:260px;overflow:auto}
+</style>
+<section id="v-scan" class="hidden">
+  <label class="drop" for="file" ><b>明細のスクショを選ぶ</b><span class="small">複数枚まとめて選べます。読み取りはこの端末の中だけで行います。</span></label>
+  <input type="file" id="file" accept="image/*" multiple class="hidden">
+  <details class="paste">
+    <summary class="small">うまく読めないときは：iPhoneの文字認識から貼り付け</summary>
+    <ol class="small"><li>写真アプリで明細のスクショを開く</li><li>右下の「テキスト認識表示」ボタンを押し、「すべてを選択」→「コピー」</li><li>下の欄を長押しして「ペースト」→「読み取る」</li></ol>
+    <textarea id="pasteIn" placeholder="ここに貼り付け" aria-label="コピーした明細の文字"></textarea>
+    <div class="bk"><button class="btn main" id="pasteGo" style="flex:1">読み取る</button></div>
+  </details>
+  <div class="prog hidden" id="prog"><span id="progTxt"></span><div class="bar"><i id="progBar"></i></div></div>
+  <div id="rvHead"></div>
+  <div id="rvList"></div>
+  <div id="rvRaw"></div>
+  <div class="stick hidden" id="rvBar"><button class="btn" id="rvCancel">やめる</button><button class="btn main" id="rvAdd">追加</button></div>
+  <p class="small">ヒント：明細の一覧画面を拡大せずにそのまま撮ると読み取りやすいです。読み違いはこの画面で直してから追加してください。一度直した店名のカテゴリと私用の設定は次回から自動で付きます。</p>
+</section>
+
+<style>
+.cat{display:grid;grid-template-columns:minmax(0,1fr) 7.5em 44px;gap:8px;margin:8px 0}
+.cat .x{border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.rl{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.rl .x{height:44px;border:0;background:none;color:var(--mute);font-size:18px}
+.bk{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+textarea{min-height:120px;font-size:13px}
+</style>
+<section id="v-set" class="hidden">
+  <h2>カテゴリと区分</h2>
+  <p class="small">区分ごとに「生活費」「娯楽費」として集計されます。</p>
+  <div id="catEd"></div>
+  <div class="bk"><button class="btn" id="catAdd">＋ カテゴリを追加</button></div>
+  <h2>覚えた店名</h2>
+  <p class="small">明細でカテゴリや私用を直すと、ここに記録され、次の読み取りから自動で使われます。</p>
+  <div id="ruleList"></div>
+  <h2>バックアップ</h2>
+  <p class="small">データはこのブラウザの中だけに保存されます。ブラウザのデータを消すと失われるので、ときどきコピーしてメモアプリなどに保存してください。</p>
+  <div class="bk"><button class="btn" id="bkCopy">全データをコピー</button><button class="btn" id="csvCopy">この月をCSVでコピー</button></div>
+  <textarea id="bkIn" placeholder="コピーしておいたデータを貼り付けて「復元」" aria-label="復元するデータ"></textarea>
+  <div class="bk"><button class="btn" id="bkRestore">復元</button><label class="btn" style="display:inline-flex;align-items:center">ファイルから復元<input type="file" id="bkFile" accept=".json,.txt,application/json,text/plain" class="hidden"></label></div>
+  <h2>データの削除</h2>
+  <div class="bk"><button class="btn warn" id="wipe">すべてのデータを消す</button></div>
+  <p class="small" id="msg" role="status"></p>
+</section>
+</main>
+
+<style>
+nav.tabs{position:fixed;inset:auto 0 0 0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tabs button{min-height:60px;border:0;background:none;font-size:13px;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav.tabs svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}
+nav.tabs button[aria-current=page]{color:var(--blue2);font-weight:700}
+dialog{border:0;border-radius:16px;padding:0;width:min(520px,calc(100vw - 24px));background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0008}
+dialog form{padding:18px;display:grid;gap:10px}
+dialog h3{margin:0;font-size:18px}
+dialog .r{display:flex;gap:8px}
+dialog .r>*{flex:1}
+dialog label.f{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.toast{position:fixed;left:50%;top:calc(72px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:9;max-width:calc(100vw - 32px)}
+</style>
+<nav class="tabs" aria-label="画面">
+  <button data-v="sum" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>集計</button>
+  <button data-v="list"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></svg>明細</button>
+  <button data-v="scan"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/></svg>読み取り</button>
+  <button data-v="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>設定</button>
+</nav>
+
+<dialog id="dlg"><form method="dialog" id="edForm">
+  <h3 id="edTitle">明細を編集</h3>
+  <div class="r"><label class="f">日付<input type="date" id="edDate" required></label><label class="f">金額（円）<input type="number" id="edAmt" inputmode="numeric" required></label></div>
+  <label class="f">店名<input type="text" id="edStore" required></label>
+  <div class="r"><label class="f">カテゴリ<select id="edCat"></select></label><label class="f">&nbsp;<span class="pv"><input type="checkbox" id="edPriv">私用（集計から除外）</span></label></div>
+  <label class="f">メモ<input type="text" id="edNote"></label>
+  <div class="r"><button type="button" class="btn warn" id="edDel">削除</button><button type="button" class="btn" id="edCancel">閉じる</button><button type="submit" class="btn main">保存</button></div>
+</form></dialog>
+<div class="toast hidden" id="toast" role="status"></div>
+
+<script src="tesseract.min.js" defer></script>
+<script>
+{
+const KEY='kakeibo-v1';
+const COLORS=['#1240e0','#0ea5a4','#e0a100','#7c3aed','#db2777','#16a34a','#0284c7','#a16207','#64748b','#f97316','#475569','#9333ea'];
+const DEF_CATS=[['食費','生活費'],['外食','娯楽費'],['日用品','生活費'],['住居・光熱','生活費'],['通信','生活費'],['交通','生活費'],['医療','生活費'],['教育','生活費'],['衣服','生活費'],['娯楽','娯楽費'],['その他','その他']].map(([name,group])=>({name,group}));
+const KW={
+ '食費':'スーパー イオン 西友 ライフ イトーヨーカドー ヨーカドー マルエツ オーケー 業務スーパー コープ 生協 成城石井 まいばすけっと セブン-イレブン セブンイレブン ローソン ファミリーマート ファミマ ミニストップ ヤオコー サミット ベルク ロピア コストコ COSTCO',
+ '外食':'マクドナルド スターバックス スタバ ドトール タリーズ すき家 吉野家 松屋 ガスト サイゼリヤ くら寿司 スシロー 餃子の王将 ケンタッキー モスバーガー レストラン 食堂 カフェ 珈琲 UBER 出前館 STARBUCKS',
+ '日用品':'トモズ ドラッグ マツモトキヨシ マツキヨ ウエルシア スギ薬局 ツルハ サンドラッグ ココカラ ダイソー セリア ニトリ 無印 カインズ コーナン ホームセンター AMAZON アマゾン 楽天市場 ヨドバシ ビックカメラ',
+ '住居・光熱':'電力 でんき 電気 ガス 水道 家賃 東京電力 関西電力',
+ '通信':'ドコモ DOCOMO AU ソフトバンク SOFTBANK 楽天モバイル ワイモバイル UQ AHAMO POVO NTT プロバイダ',
+ '交通':'JR 鉄道 SUICA PASMO ICOCA タクシー ENEOS エネオス 出光 コスモ石油 ガソリン 駐車 パーキング ETC 高速 GO',
+ '医療':'病院 クリニック 医院 歯科 調剤',
+ '教育':'塾 学習 教室 書店 本屋 紀伊國屋 公文 くもん ベネッセ',
+ '衣服':'ユニクロ UNIQLO GU しまむら ZARA H&M 西松屋 ABC-MART',
+ '娯楽':'NETFLIX SPOTIFY AMAZONPRIME プライムビデオ APPLE.COM ITUNES GOOGLEPLAY NINTENDO 任天堂 PLAYSTATION STEAM 映画 シネマ TOHO カラオケ ゲーム ディズニー U-NEXT DAZN YOUTUBE ABEMA チケット'
+};
+const KWL=Object.entries(KW).flatMap(([c,s])=>s.split(' ').map(k=>[k.toUpperCase(),c])).sort((a,b)=>b[0].length-a[0].length);
+
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const yen=n=>(n<0?'−':'')+'¥'+Math.abs(Math.round(n)).toLocaleString('ja-JP');
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const normKey=s=>z2h(String(s)).toUpperCase().replace(/[\s　・\-ー－.,、。]/g,'');
+function z2h(s){return String(s).replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/　/g,' ')}
+
+function sample(){
+  const d=new Date(),ym=d.getFullYear()+'-'+pad(d.getMonth()+1);
+  const day=n=>ym+'-'+pad(Math.min(n,d.getDate()||1));
+  const r=[[1,'イオン',8420,'食費'],[2,'ウエルシア',2380,'日用品'],[3,'東京電力',9860,'住居・光熱'],[4,'スターバックス',1290,'外食',true],[5,'ドコモ',7480,'通信'],[6,'セブン-イレブン',864,'食費'],[7,'NETFLIX',1590,'娯楽'],[8,'ユニクロ',4990,'衣服'],[9,'くら寿司',3960,'外食'],[10,'Amazon',3280,'日用品',true],[11,'ENEOS',5200,'交通'],[12,'西友',6150,'食費'],[13,'TOHOシネマズ',4000,'娯楽'],[14,'小児科クリニック',1200,'医療']];
+  return r.map(([n,s,a,c,p])=>({id:uid(),date:day(n),store:s,amount:a,cat:c,priv:!!p,note:'',sample:true}));
+}
+let S;
+function load(){
+  try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
+  if(!S||!Array.isArray(S.items)){S={items:[],cats:DEF_CATS.map(c=>({...c})),rules:{}}}
+  S.cats=S.cats?.length?S.cats:DEF_CATS.map(c=>({...c}));S.rules=S.rules||{};
+}
+let saveOk=true;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));saveOk=true}catch(e){if(saveOk)toast('この環境では保存できません。ブラウザで開いてください');saveOk=false}}
+load();
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+const ui={view:'sum',month:today().slice(0,7),filter:'all',q:'',review:[],raw:[]};
+const catNames=()=>S.cats.map(c=>c.name);
+const groupOf=n=>(S.cats.find(c=>c.name===n)||{}).group||'その他';
+const colorOf=n=>{const i=catNames().indexOf(n);return COLORS[(i<0?catNames().length:i)%COLORS.length]};
+
+function guess(store){
+  const k=normKey(store);
+  if(S.rules[k])return{...S.rules[k],learned:true};
+  for(const [kw,c] of KWL){
+    const kk=normKey(kw);
+    if(/^[A-Z]{1,3}$/.test(kk)){if(new RegExp('(^|[^A-Z])'+kk+'([^A-Z]|$)').test(z2h(store).toUpperCase()))return{cat:c,priv:false}}
+    else if(k.includes(kk))return{cat:c,priv:false};
+  }
+  return{cat:'その他',priv:false};
+}
+function learn(store,cat,priv){const k=normKey(store);if(!k)return;S.rules[k]={cat,priv:!!priv,name:store}}
+
+let toastT;
+function toast(t){const e=$('toast');e.textContent=t;e.classList.remove('hidden');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.add('hidden'),2600)}
+
+/* ---------- month / views ---------- */
+function shiftM(n){const[y,m]=ui.month.split('-').map(Number);const d=new Date(y,m-1+n,1);ui.month=d.getFullYear()+'-'+pad(d.getMonth()+1);render()}
+$('prevM').onclick=()=>shiftM(-1);$('nextM').onclick=()=>shiftM(1);
+document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>{ui.view=b.dataset.v;render();scrollTo(0,0)});
+const monthItems=m=>S.items.filter(i=>i.date.slice(0,7)===m);
+
+function render(){
+  const[y,m]=ui.month.split('-');$('monLbl').textContent=y+'年'+Number(m)+'月';
+  document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===ui.view?'page':'false'));
+  for(const v of['sum','list','scan','set'])$('v-'+v).classList.toggle('hidden',v!==ui.view);
+  $('sampleBar').classList.toggle('hidden',!S.items.some(i=>i.sample));
+  if(ui.view==='sum')rSum();if(ui.view==='list')rList();if(ui.view==='scan')rReview();if(ui.view==='set')rSet();
+  snap();
+}
+
+function totals(m){
+  const it=monthItems(m),fam=it.filter(i=>!i.priv);
+  const sum=a=>a.reduce((s,i)=>s+Number(i.amount||0),0);
+  const by={};fam.forEach(i=>by[i.cat]=(by[i.cat]||0)+Number(i.amount||0));
+  const gr={};fam.forEach(i=>{const g=groupOf(i.cat);gr[g]=(gr[g]||0)+Number(i.amount||0)});
+  return{total:sum(fam),priv:sum(it.filter(i=>i.priv)),by,gr,n:it.length};
+}
+function rSum(){
+  const t=totals(ui.month);
+  const[y,m]=ui.month.split('-').map(Number);const pd=new Date(y,m-2,1),pm=pd.getFullYear()+'-'+pad(pd.getMonth()+1);const p=totals(pm);
+  $('sTotal').textContent=yen(t.total);
+  $('sDiff').textContent=p.n?('前月 '+yen(p.total)+'（'+(t.total>=p.total?'＋':'−')+yen(Math.abs(t.total-p.total)).replace('−','')+'）'):(t.n?t.n+'件の明細':'この月の明細はまだありません');
+  $('sLife').textContent=yen(t.gr['生活費']||0);$('sFun').textContent=yen(t.gr['娯楽費']||0);$('sPriv').textContent=yen(t.priv);
+  const gs=[['生活費','#1240e0'],['娯楽費','#e0a100'],['その他','#94a3b8']];
+  $('gBar').innerHTML=t.total>0?gs.map(([g,c])=>`<i style="width:${Math.max(0,(t.gr[g]||0)/t.total*100)}%;background:${c}"></i>`).join(''):'';
+  $('gLeg').innerHTML=t.total>0?gs.filter(([g])=>t.gr[g]).map(([g,c])=>`<span><i style="background:${c}"></i>${g} ${Math.round((t.gr[g]||0)/t.total*100)}%</span>`).join(''):'';
+  const rows=Object.entries(t.by).sort((a,b)=>b[1]-a[1]);const mx=Math.max(1,...rows.map(r=>r[1]));
+  $('catRows').innerHTML=rows.length?rows.map(([c,v])=>`<div class="row"><div class="top"><span>${esc(c)} <span class="small">${esc(groupOf(c))}・${Math.round(v/t.total*100)}%</span></span><b>${yen(v)}</b></div><div class="bar"><i style="width:${Math.max(0,v/mx*100)}%;background:${colorOf(c)}"></i></div></div>`).join(''):'<div class="empty">「読み取り」からスクショを追加してください</div>';
+}
+
+/* ---------- list ---------- */
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{ui.filter=b.dataset.f;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));rList()});
+$('q').addEventListener('input',e=>{ui.q=e.target.value;rList()});
+function rList(){
+  const q=normKey(ui.q);
+  let it=monthItems(ui.month).filter(i=>ui.filter==='all'||(ui.filter==='priv')===!!i.priv).filter(i=>!q||normKey(i.store+i.note+i.cat).includes(q));
+  it.sort((a,b)=>b.date.localeCompare(a.date));
+  if(!it.length){$('listBody').innerHTML='<div class="empty">該当する明細はありません</div>';return}
+  let h='',last='';const W='日月火水木金土';
+  for(const i of it){
+    if(i.date!==last){last=i.date;const d=new Date(i.date+'T00:00');h+=`<div class="day">${d.getMonth()+1}月${d.getDate()}日（${W[d.getDay()]}）</div>`}
+    h+=`<button class="it${i.priv?' priv':''}" data-id="${esc(i.id)}"><span class="nm">${esc(i.store)}</span><span class="am">${yen(i.amount)}</span><span class="mt">${i.priv?'<span class="tag p">私用</span>':''}<span class="tag">${esc(i.cat)}</span>${esc(i.note)}</span></button>`;
+  }
+  $('listBody').innerHTML=h;
+}
+$('listBody').addEventListener('click',e=>{const b=e.target.closest('.it');if(b)openEd(b.dataset.id)});
+$('addManual').onclick=()=>openEd(null);
+
+let edId=null;
+function fillCats(sel,val){sel.innerHTML=catNames().map(c=>`<option${c===val?' selected':''}>${esc(c)}</option>`).join('');if(val&&!catNames().includes(val))sel.insertAdjacentHTML('beforeend',`<option selected>${esc(val)}</option>`)}
+function openEd(id){
+  edId=id;const i=id?S.items.find(x=>x.id===id):{date:ui.month===today().slice(0,7)?today():ui.month+'-01',store:'',amount:'',cat:'その他',priv:false,note:''};
+  $('edTitle').textContent=id?'明細を編集':'明細を追加';$('edDel').classList.toggle('hidden',!id);
+  $('edDate').value=i.date;$('edAmt').value=i.amount;$('edStore').value=i.store;fillCats($('edCat'),i.cat);$('edPriv').checked=!!i.priv;$('edNote').value=i.note||'';
+  $('dlg').showModal();
+}
+$('edStore').addEventListener('change',()=>{if(!edId){const g=guess($('edStore').value);$('edCat').value=g.cat;$('edPriv').checked=g.priv}});
+$('edCancel').onclick=()=>$('dlg').close();
+$('edDel').onclick=()=>{S.items=S.items.filter(x=>x.id!==edId);save();$('dlg').close();toast('削除しました');render()};
+$('edForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const v={date:$('edDate').value,store:$('edStore').value.trim(),amount:Number($('edAmt').value),cat:$('edCat').value,priv:$('edPriv').checked,note:$('edNote').value.trim()};
+  if(!v.date||!v.store||!isFinite(v.amount)){toast('日付・店名・金額を入れてください');return}
+  if(edId){const i=S.items.find(x=>x.id===edId);const ch=i.cat!==v.cat||i.priv!==v.priv;Object.assign(i,v);delete i.sample;if(ch)learn(v.store,v.cat,v.priv)}
+  else{S.items.push({id:uid(),...v});learn(v.store,v.cat,v.priv)}
+  save();$('dlg').close();ui.month=v.date.slice(0,7);render();
+});
+
+/* ---------- OCR ---------- */
+let worker=null;
+async function getWorker(onp){
+  if(worker)return worker;
+  if(!window.Tesseract)throw new Error('文字認識の部品を読み込めませんでした');
+  const base=new URL('./',location.href).href;
+  const ld=async c=>{const r=await fetch(base+c+'.b64.txt');if(!r.ok)throw new Error('言語データを読み込めませんでした');const b=atob((await r.text()).trim());const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return{code:c,data:u}};
+  const langs=await Promise.all(['jpn','eng'].map(ld));
+  worker=await Tesseract.createWorker(langs,1,{workerPath:base+'worker.min.js',corePath:base,workerBlobURL:false,cacheMethod:'none',logger:m=>onp&&onp(m)});
+  await worker.setParameters({preserve_interword_spaces:'1',tessedit_pageseg_mode:'4'});
+  return worker;
+}
+async function prep(file){
+  const bmp=await createImageBitmap(file);
+  let w=bmp.width,h=bmp.height;const sc=w<900?2:(w>1800?1800/w:1);w=Math.round(w*sc);h=Math.round(h*sc);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(bmp,0,0,w,h);
+  const d=x.getImageData(0,0,w,h),p=d.data;let sum=0;
+  for(let i=0;i<p.length;i+=4){const g=.299*p[i]+.587*p[i+1]+.114*p[i+2];p[i]=p[i+1]=p[i+2]=g;sum+=g}
+  if(sum/(p.length/4)<110)for(let i=0;i<p.length;i+=4){p[i]=p[i+1]=p[i+2]=255-p[i]}
+  x.putImageData(d,0,0);return c;
+}
+const SKIP=/(合計|小計|総額|請求|お支払い?金額|お支払日|支払日|残高|ご利用可能|利用可能額|ポイント|明細|カード番号|ご利用者|利用者|件数|ページ|検索|絞り込|お知らせ|メニュー|ホーム|確定|未確定|ご利用分|ご請求)/;
+function normLine(s){
+  s=z2h(s).replace(/[，]/g,',').replace(/[￥]/g,'¥').replace(/[ー−‐―]/g,m=>m);
+  for(let k=0;k<3;k++)s=s.replace(/([^\x00-\x7F])\s+([^\x00-\x7F])/g,'$1$2');
+  s=s.replace(/(\d)\s*,\s*(\d{3})/g,'$1,$2').replace(/(\d)\s+(\d{3})(?!\d)/g,(m,a,b)=>a+','+b);
+  return s.replace(/\s+/g,' ').trim();
+}
+function findDate(s,refY,refM){
+  let m=s.match(/(20\d{2})\s*[\/.年-]\s*(\d{1,2})\s*[\/.月-]\s*(\d{1,2})\s*日?/);
+  if(m)return{d:m[1]+'-'+pad(m[2])+'-'+pad(m[3]),rest:s.replace(m[0],' ')};
+  m=s.match(/(?:^|[^\d,])(\d{2})\s*[.\/]\s*(\d{1,2})\s*[.\/]\s*(\d{1,2})(?![\d,])/);
+  if(m&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31)return{d:'20'+m[1]+'-'+pad(m[2])+'-'+pad(m[3]),rest:s.replace(m[0],' ')};
+  m=s.match(/(?:^|[^\d,])(\d{1,2})\s*[\/月]\s*(\d{1,2})(?:\s*日)?(?![\d,])/);
+  if(m){const mo=+m[1],da=+m[2];if(mo>=1&&mo<=12&&da>=1&&da<=31){let y=refY;if(mo>refM+1)y--;return{d:y+'-'+pad(mo)+'-'+pad(da),rest:s.replace(m[0],' ')}}}
+  return null;
+}
+function findAmt(s){
+  const re=/([-−▲△]?)\s*[¥\\]?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*(円)?/g;let m,best=null;
+  while(m=re.exec(s)){
+    const raw=m[2],strong=/[¥\\]/.test(m[0])||!!m[3]||raw.includes(',');const atEnd=s.slice(m.index+m[0].length).trim().length<=2;
+    const v=Number(raw.replace(/,/g,''));if(!v||v>9999999)continue;
+    if(strong||(atEnd&&raw.length>=2&&raw.length<=7))best={v:(m[1]?-1:1)*v,idx:m.index,len:m[0].length,strong};
+  }
+  return best;
+}
+function cleanName(s){
+  s=s.replace(/\s*[\/Z|l]?\s*(N\s?F\s?C|QUICPAY|ID|IC|APPLE ?PAY|GOOGLE ?PAY|タッチ決済)\s*$/i,'').replace(/(\s+[A-Za-z∨〉>vV])+\s*$/,'');
+  return s.replace(/(\d*\s*回\s*払い?|一括払?い?|分割|リボ|ショッピング|ご利用|利用日|利用店名|ご利用先|本人|家族|[0-9]{1,2}:[0-9]{2}|>|›|＞|〉|[|｜_=~*#\[\]【】「」"'`<]+)/g,' ').replace(/^[\s\-.,:;・/]+|[\s\-.,:;・/]+$/g,'').replace(/\s+/g,' ').trim();
+}
+const hasName=s=>(s.match(/[A-Za-z\u3040-\u30ff\u3400-\u9fff]/g)||[]).length>=2;
+function parse(text){
+  const now=new Date(),refY=now.getFullYear(),refM=now.getMonth()+1;
+  const lines=text.split(/\n/).map(normLine).filter(Boolean);
+  const out=[];let cur=null,pend=null;
+  for(let ln of lines){
+    if(SKIP.test(ln)&&!/[¥円]\s*$/.test(ln.replace(SKIP,'')))continue;
+    if(SKIP.test(ln))continue;
+    const dt=findDate(ln,refY,refM);let rest=ln;
+    const a=findAmt(dt?dt.rest:ln);
+    if(dt){rest=dt.rest;
+      const bare=!a&&!hasName(cleanName(rest));const last=out[out.length-1];
+      // 日付が明細の下に出る画面: 直前の日付なし明細に付ける
+      if(bare&&pend){pend.date=dt.d;cur=dt.d;continue}
+      if(bare&&last&&!last.date){last.date=dt.d;continue}
+      cur=dt.d;
+    }
+    let name=rest;if(a){const pre=cleanName(rest.slice(0,a.idx));name=hasName(pre)?pre:cleanName(rest.slice(0,a.idx)+' '+rest.slice(a.idx+a.len))}else name=cleanName(rest);
+    if(a&&hasName(name)){out.push({date:dt?dt.d:cur,store:name,amount:a.v});pend=null}
+    else if(a&&pend&&a.strong){out.push({date:pend.date||cur,store:pend.name,amount:a.v});pend=null}
+    else if(!a&&hasName(name)){pend={name,date:cur}}
+  }
+  return out;
+}
+
+function addFound(found){
+  const fb=ui.month===today().slice(0,7)?today():ui.month+'-01';
+  const seen=new Set(S.items.map(i=>i.date+'|'+normKey(i.store)+'|'+i.amount));
+  const local=new Set(ui.review.map(r=>r.date+'|'+normKey(r.store)+'|'+r.amount));
+  for(const f of found){
+    const g=guess(f.store);const r={rid:uid(),date:f.date||fb,store:f.store,amount:f.amount,cat:g.cat,priv:g.priv,on:true,dup:false,noDate:!f.date};
+    const k=r.date+'|'+normKey(r.store)+'|'+r.amount;
+    if(seen.has(k)){r.dup='すでに登録済みの明細と同じです';r.on=false}else if(local.has(k)){r.dup='同じ明細が重複しています（スクショの重なり）';r.on=false}
+    local.add(k);ui.review.push(r);
+  }
+  toast(found.length?found.length+'件見つかりました':'明細が見つかりませんでした');
+}
+$('pasteGo').onclick=()=>{const t=$('pasteIn').value;if(!t.trim()){toast('コピーした文字を貼り付けてください');return}
+  ui.raw.push(t);addFound(parse(t));$('pasteIn').value='';rReview();snap();$('rvHead').scrollIntoView({block:'start'})};
+$('file').addEventListener('change',async e=>{
+  const files=[...e.target.files];e.target.value='';if(!files.length)return;
+  const P=$('prog');P.classList.remove('hidden');const set=(t,f)=>{$('progTxt').textContent=t;$('progBar').style.width=Math.round(f*100)+'%'};
+  try{
+    set('準備しています（初回は少し時間がかかります）',0.02);
+    let idx=0;
+    const w=await getWorker(m=>{if(m.status==='recognizing text')set(`読み取り中 ${idx+1}/${files.length}枚目`,(idx+m.progress)/files.length);else if(idx===0)set('準備しています（初回は少し時間がかかります）',0.03)});
+    const found=[];
+    for(idx=0;idx<files.length;idx++){
+      set(`読み取り中 ${idx+1}/${files.length}枚目`,idx/files.length);
+      const c=await prep(files[idx]);const {data}=await w.recognize(c);
+      ui.raw.push(data.text);found.push(...parse(data.text));
+    }
+    addFound(found);
+    P.classList.add('hidden');
+  }catch(err){set('読み取りに失敗しました：'+(err?.message||err),0)}
+  rReview();snap();
+});
+function rReview(){
+  const R=ui.review;
+  $('rvHead').innerHTML=R.length?`<h2>確認して追加（${R.filter(r=>r.on).length}/${R.length}件）</h2><p class="small">チェックを外した行は追加しません。日付が読めなかった行は表示中の月の日付になっています。</p>`:'';
+  $('rvList').innerHTML=R.map(r=>`<div class="rv${r.on?'':' off'}" data-r="${esc(r.rid)}">
+   <input type="checkbox" class="ck" data-k="on" ${r.on?'checked':''} aria-label="取り込む">
+   <div class="g">
+    <input type="text" class="w" data-k="store" value="${esc(r.store)}" aria-label="店名">
+    <input type="date" data-k="date" value="${esc(r.date)}" aria-label="日付"${r.noDate?' style="border-color:var(--pri)"':''}>
+    <input type="number" data-k="amount" inputmode="numeric" value="${esc(r.amount)}" aria-label="金額">
+    <select data-k="cat" aria-label="カテゴリ">${catNames().map(c=>`<option${c===r.cat?' selected':''}>${esc(c)}</option>`).join('')}</select>
+    <label class="pv"><input type="checkbox" data-k="priv" ${r.priv?'checked':''}>私用</label>
+    ${r.dup?`<div class="dup">${esc(r.dup)}</div>`:''}
+   </div></div>`).join('');
+  $('rvRaw').innerHTML=ui.raw.length?`<details><summary class="small">読み取った文字をそのまま見る</summary><pre>${esc(ui.raw.join('\n\n────────\n\n'))}</pre></details>`:'';
+  $('rvBar').classList.toggle('hidden',!R.length);
+  $('rvAdd').textContent=R.filter(r=>r.on).length+'件を追加';
+}
+$('rvList').addEventListener('change',e=>{
+  const el=e.target,box=el.closest('.rv');if(!box)return;const r=ui.review.find(x=>x.rid===box.dataset.r);const k=el.dataset.k;
+  if(k==='on'||k==='priv')r[k]=el.checked;else if(k==='amount')r.amount=Number(el.value);else r[k]=el.value;
+  if(k==='store'){const g=guess(r.store);r.cat=g.cat;r.priv=g.priv;rReview()}
+  else if(k==='on'){box.classList.toggle('off',!r.on);$('rvAdd').textContent=ui.review.filter(r=>r.on).length+'件を追加';$('rvHead').querySelector('h2').textContent=`確認して追加（${ui.review.filter(r=>r.on).length}/${ui.review.length}件）`}
+  if(k==='cat'||k==='priv')r.touched=true;
+  snap();
+});
+$('rvCancel').onclick=()=>{ui.review=[];ui.raw=[];rReview();snap()};
+$('rvAdd').onclick=()=>{
+  const add=ui.review.filter(r=>r.on&&r.store&&isFinite(r.amount)&&r.date);
+  if(!add.length){toast('追加する明細がありません');return}
+  for(const r of add){S.items.push({id:uid(),date:r.date,store:r.store.trim(),amount:Number(r.amount),cat:r.cat,priv:!!r.priv,note:''});if(r.touched)learn(r.store,r.cat,r.priv)}
+  save();const months=[...new Set(add.map(r=>r.date.slice(0,7)))].sort();ui.month=months[months.length-1];
+  ui.review=[];ui.raw=[];ui.view='sum';toast(add.length+'件を追加しました');render();
+};
+
+/* ---------- settings ---------- */
+function rSet(){
+  $('catEd').innerHTML=S.cats.map((c,i)=>`<div class="cat" data-i="${i}"><input type="text" value="${esc(c.name)}" data-k="name" aria-label="カテゴリ名"><select data-k="group" aria-label="区分">${['生活費','娯楽費','その他'].map(g=>`<option${g===c.group?' selected':''}>${g}</option>`).join('')}</select><button class="x" data-k="del" aria-label="${esc(c.name)}を削除">×</button></div>`).join('');
+  const rs=Object.entries(S.rules);
+  $('ruleList').innerHTML=rs.length?rs.map(([k,r])=>`<div class="rl"><span>${esc(r.name||k)}</span><span>${r.priv?'<span class="tag p">私用</span>':''}<span class="tag">${esc(r.cat)}</span></span><button class="x" data-k="${esc(k)}" aria-label="削除">×</button></div>`).join(''):'<p class="small">まだありません</p>';
+}
+$('catEd').addEventListener('change',e=>{
+  const row=e.target.closest('.cat');const c=S.cats[+row.dataset.i];
+  if(e.target.dataset.k==='name'){const nv=e.target.value.trim();if(!nv||catNames().includes(nv)){e.target.value=c.name;return}S.items.forEach(i=>{if(i.cat===c.name)i.cat=nv});Object.values(S.rules).forEach(r=>{if(r.cat===c.name)r.cat=nv});c.name=nv}
+  else c.group=e.target.value;save();
+});
+$('catEd').addEventListener('click',e=>{
+  if(e.target.dataset.k!=='del')return;const i=+e.target.closest('.cat').dataset.i;const c=S.cats[i];
+  if(c.name==='その他'){toast('「その他」は消せません');return}
+  S.items.forEach(x=>{if(x.cat===c.name)x.cat='その他'});Object.values(S.rules).forEach(r=>{if(r.cat===c.name)r.cat='その他'});
+  S.cats.splice(i,1);save();rSet();toast(`「${c.name}」を削除し、明細は「その他」に移しました`);
+});
+$('catAdd').onclick=()=>{let n='新しいカテゴリ',k=2;while(catNames().includes(n))n='新しいカテゴリ'+k++;S.cats.splice(S.cats.length-1,0,{name:n,group:'生活費'});save();rSet()};
+$('ruleList').addEventListener('click',e=>{const k=e.target.closest('.x')?.dataset.k;if(k){delete S.rules[k];save();rSet()}});
+async function copy(t,ok){try{await navigator.clipboard.writeText(t);toast(ok)}catch(e){$('bkIn').value=t;$('bkIn').select();toast('コピーできなかったので下の欄に表示しました')}}
+$('bkCopy').onclick=()=>copy(JSON.stringify({app:'kakeibo',v:1,...S}),'全データをコピーしました');
+$('csvCopy').onclick=()=>{const q=s=>'"'+String(s).replace(/"/g,'""')+'"';copy(['日付,店名,金額,カテゴリ,区分,私用,メモ',...monthItems(ui.month).sort((a,b)=>a.date.localeCompare(b.date)).map(i=>[i.date,q(i.store),i.amount,q(i.cat),q(groupOf(i.cat)),i.priv?'私用':'',q(i.note||'')].join(','))].join('\n'),'CSVをコピーしました')};
+function restore(t){
+  try{const d=JSON.parse(t);if(!Array.isArray(d.items))throw 0;
+    S={items:d.items.map(i=>({id:String(i.id||uid()),date:String(i.date).slice(0,10),store:String(i.store||''),amount:Number(i.amount)||0,cat:String(i.cat||'その他'),priv:!!i.priv,note:String(i.note||'')})),cats:Array.isArray(d.cats)&&d.cats.length?d.cats.map(c=>({name:String(c.name),group:String(c.group||'その他')})):DEF_CATS.map(c=>({...c})),rules:d.rules&&typeof d.rules==='object'?d.rules:{}};
+    if(!S.cats.some(c=>c.name==='その他'))S.cats.push({name:'その他',group:'その他'});
+    save();$('bkIn').value='';toast(S.items.length+'件を復元しました');render();
+  }catch(e){toast('データの形式が正しくありません')}
+}
+$('bkRestore').onclick=()=>restore($('bkIn').value);
+$('bkFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)restore(await f.text())});
+let wipeArm=0;
+$('wipe').onclick=()=>{if(Date.now()-wipeArm>4000){wipeArm=Date.now();$('wipe').textContent='もう一度押すと消えます';setTimeout(()=>$('wipe').textContent='すべてのデータを消す',4000);return}
+  S={items:[],cats:DEF_CATS.map(c=>({...c})),rules:{}};save();$('wipe').textContent='すべてのデータを消す';toast('すべて消しました');render()};
+$('clearSample').onclick=()=>{S.items=S.items.filter(i=>!i.sample);save();render()};
+
+/* ---------- keep work across reloads ---------- */
+const H=window.claude?.hot;
+function snap(){H?.snapshot?.(()=>({view:ui.view,month:ui.month,review:ui.review,raw:ui.raw}))}
+const start=d=>{if(d&&d.view){ui.view=d.view;ui.month=d.month||ui.month;ui.review=d.review||[];ui.raw=d.raw||[]}render()};
+H?.ready?H.ready(start):start(H?.data??{});
+}
+</script>
+</body>
+</html>
